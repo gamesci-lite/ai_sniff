@@ -1,0 +1,46 @@
+名称: ai_sniff
+版本: 0.1.0
+语言: rust
+edition: 2021
+类型: 命令行工具
+分类: 代码分析, 安全检测
+
+描述: 基于 Rust 引擎 + LuaJIT 热加载规则的 AI 生成代码特征检测与秘密泄露扫描工具。
+
+架构: rust二进制 + luajit规则引擎
+规则格式: rules/ 目录下的 lua 脚本
+规则接口: return {id, name, description, weight, check(ctx)}，ctx 包含文件元数据、git提交、目录结构、可疑文件内容
+
+运行模式:
+  本地: 扫描文件系统目录及 git 历史
+  github: 通过 GitHub REST API 扫描（无需 clone，每 repo 4 次 API 调用）
+  批量: 从文件读取多个目标（每行一个）
+
+内置规则:
+  readme_bloat: README 行数与代码行数比
+  over_comment: 文档/配置与代码比例
+  over_engineer: 目录/文件比例及稀疏目录
+  perfect_commit: conventional commit 规范率
+  defensive_code: 错误处理文件密度和 lint 配置数量
+  naming_verbose: 文件名平均长度和分段数
+  secrets_exposed: 双层检测（文件名模式 + 25+ 种秘密内容正则）
+
+lua上下文字段:
+  files: [{path, lines, size, ext, is_code, is_doc, is_config}]
+  commits: [{message, author, timestamp}]
+  dir_structure: [{path, depth, file_count}]
+  readme: {path, lines, size} | nil
+  suspect_files: [{path, content, reason}]
+  code_total_lines: number
+  doc_total_lines: number
+  dir_count: number
+  commit_count: number
+  suspect_file_count: number
+
+依赖: clap, thiserror, mlua(luajit+vendored), git2, walkdir, reqwest(blocking+json), base64, serde, serde_json, fern, log, regex
+
+输出格式: 人类可读表格, json
+评分: 命中规则的加权平均值（0-100 分）
+
+github-api消耗: 每repo 4次REST调用（仓库信息、文件树、提交、README）+ 最多20次可疑文件内容
+频率限制: 未认证=60/h（约15个repo），PAT=5000/h（约1250个repo），GitHub App=15000/h（约3750个repo）

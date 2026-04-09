@@ -1,0 +1,46 @@
+name: ai_sniff
+version: 0.1.0
+language: rust
+edition: 2021
+type: cli-tool
+category: code-analysis, security
+
+description: Detect AI-generated code patterns and exposed secrets in repositories using a Rust engine with hot-reloadable LuaJIT rule scripts.
+
+architecture: rust-binary + luajit-rules-engine
+rule-format: lua-scripts in rules/ directory
+rule-interface: return {id, name, description, weight, check(ctx)} where ctx contains file metadata, git commits, directory structure, and suspect file content
+
+modes:
+  local: scan filesystem directory with git history
+  github: scan via GitHub REST API (no clone, 4 API calls per repo)
+  batch: scan multiple targets from file (one per line)
+
+built-in-rules:
+  readme_bloat: README lines vs code lines ratio
+  over_comment: documentation/config vs code ratio
+  over_engineer: directory/file ratio and sparse directories
+  perfect_commit: conventional commit uniformity percentage
+  defensive_code: error-handling file density and lint config count
+  naming_verbose: average filename length and segment count
+  secrets_exposed: two-layer detection (filename patterns + content regex for 25+ secret types)
+
+lua-context-fields:
+  files: [{path, lines, size, ext, is_code, is_doc, is_config}]
+  commits: [{message, author, timestamp}]
+  dir_structure: [{path, depth, file_count}]
+  readme: {path, lines, size} | nil
+  suspect_files: [{path, content, reason}]
+  code_total_lines: number
+  doc_total_lines: number
+  dir_count: number
+  commit_count: number
+  suspect_file_count: number
+
+dependencies: clap, thiserror, mlua(luajit+vendored), git2, walkdir, reqwest(blocking+json), base64, serde, serde_json, fern, log, regex
+
+output-formats: human-readable-table, json
+scoring: weighted-average of triggered rules (0-100 scale)
+
+github-api-usage: 4 REST calls/repo (repo-info, tree, commits, readme) + up to 20 for suspect file content
+rate-limits: unauthenticated=60/h (~15 repos), PAT=5000/h (~1250 repos), github-app=15000/h (~3750 repos)
